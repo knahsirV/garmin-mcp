@@ -123,6 +123,12 @@ jobs:
       # until the next push to main and then vanishes — silently, because a
       # missing TRAINING_PLAN_GITHUB_TOKEN degrades to a readonly plan rather
       # than a failed boot.
+      #
+      # GARMIN_PASSWORD is here for the same reason. It is not used to log in
+      # while the token blob still works; it is the only way out when Garmin
+      # starts rejecting that blob, because garminconnect re-raises instead of
+      # falling back to a credential login when no password is set. Dropping it
+      # from this line turns the next token expiry back into a manual re-seed.
       - name: Deploy to Cloud Run
         run: |
           gcloud run deploy "$SERVICE" \
@@ -135,7 +141,7 @@ jobs:
             --memory=512Mi \
             --cpu=1 \
             --timeout=3600 \
-            --set-secrets=GARMIN_EMAIL=GARMIN_EMAIL:latest,GARMIN_TOKENS_JSON=GARMIN_TOKENS_JSON:latest,GITHUB_CLIENT_ID=GITHUB_CLIENT_ID:latest,GITHUB_CLIENT_SECRET=GITHUB_CLIENT_SECRET:latest,READYZ_TOKEN=READYZ_TOKEN:latest,TRAINING_PLAN_GITHUB_TOKEN=TRAINING_PLAN_GITHUB_TOKEN:latest \
+            --set-secrets=GARMIN_EMAIL=GARMIN_EMAIL:latest,GARMIN_PASSWORD=GARMIN_PASSWORD:latest,GARMIN_TOKENS_JSON=GARMIN_TOKENS_JSON:latest,GITHUB_CLIENT_ID=GITHUB_CLIENT_ID:latest,GITHUB_CLIENT_SECRET=GITHUB_CLIENT_SECRET:latest,READYZ_TOKEN=READYZ_TOKEN:latest,TRAINING_PLAN_GITHUB_TOKEN=TRAINING_PLAN_GITHUB_TOKEN:latest \
             --set-env-vars=PUBLIC_BASE_URL=https://garmlink-moz6szqd6q-uc.a.run.app,GITHUB_ALLOWED_USERS=knahsirV \
             --quiet
 

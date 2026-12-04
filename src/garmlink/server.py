@@ -107,6 +107,14 @@ async def lifespan(server: FastMCP) -> AsyncIterator[dict]:
         # Reads work without a token; writes need one. "readonly" here means
         # adjustments will reach the Garmin calendar but never the plan document.
         "training_plan": "readwrite" if has_write_token() else "readonly",
+        # Whether the service can recover from a token blob Garmin has started
+        # rejecting. garminconnect's login() discards a rejected blob and runs a
+        # fresh credential login, but only `if tokens_loaded and username and
+        # password` — so "unset" means an expired blob is a hard outage on every
+        # tool call until a human re-seeds GARMIN_TOKENS_JSON, rather than one
+        # slow call that fixes itself. Logged, not enforced: local dev resumes
+        # from a real tokenstore and needs no password.
+        "garmin_password": "set" if password else "unset",
     }})
 
     try:

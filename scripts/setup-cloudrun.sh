@@ -76,6 +76,13 @@ put_secret() {
 
 create_secret GARMIN_EMAIL "GARMIN_EMAIL"
 
+# Not used while the token blob below still works. It is the recovery path:
+# garminconnect discards a blob Garmin has begun rejecting and logs in with
+# credentials instead, but only when a password is set — otherwise an expired
+# blob fails every tool call until someone re-seeds GARMIN_TOKENS_JSON by hand.
+# The password is dropped from memory once a login succeeds.
+create_secret GARMIN_PASSWORD "GARMIN_PASSWORD" hidden
+
 # The token blob is ~2.8KB of base64 — read it from the file garmlink-auth
 # wrote rather than making anyone paste it into a silent prompt.
 TOKEN_FILE="${TOKEN_FILE:-${HOME}/.garminconnect/garmin_tokens.json}"
@@ -104,7 +111,11 @@ else
 fi
 
 echo "==> Letting the Cloud Run runtime read those secrets"
-for s in GARMIN_EMAIL GARMIN_TOKENS_JSON GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET READYZ_TOKEN; do
+# Every secret this script creates. The optional TRAINING_PLAN_GITHUB_TOKEN is
+# created and bound by hand instead (see README) — but note that any secret
+# `--set-secrets` maps without this binding fails the revision at boot, not the
+# deploy, so a new secret needs adding here or granting there.
+for s in GARMIN_EMAIL GARMIN_PASSWORD GARMIN_TOKENS_JSON GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET READYZ_TOKEN; do
   gcloud secrets add-iam-policy-binding "${s}" \
     --member="serviceAccount:${RUNTIME_SA}" \
     --role=roles/secretmanager.secretAccessor >/dev/null

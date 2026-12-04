@@ -695,6 +695,58 @@ def test_startup_reports_whether_the_plan_is_writable():
             os.environ["TRAINING_PLAN_GITHUB_TOKEN"] = previous
 
 
+def test_startup_reports_whether_a_garmin_password_is_available():
+    """The field must follow GARMIN_PASSWORD in both directions.
+
+    `unset` is not cosmetic. garminconnect's `login()` recovers from a token
+    blob the API has started rejecting by discarding it and running a fresh
+    credential login — but only `if tokens_loaded and username and password`.
+    With no password that branch re-raises, so an expired blob becomes a hard
+    outage ("Failed to retrieve social profile" on every tool call) instead of
+    one slow call, and the only fix is a human re-seeding the secret. That has
+    already happened once. This line is how a deploy says so before the tokens
+    age out rather than after.
+    """
+    class _FakeGarminClient:
+        def close(self):
+            pass
+
+    # Same reasoning as the test above: patch the constructor so the lifespan
+    # cannot reach live Garmin with the real tokens in ~/.garminconnect.
+    original = server_mod.GarminClient
+    server_mod.GarminClient = lambda **kw: _FakeGarminClient()  # type: ignore[assignment]
+
+    def field_with(password: str | None) -> str:
+        previous = os.environ.get("GARMIN_PASSWORD")
+        if password is None:
+            os.environ.pop("GARMIN_PASSWORD", None)
+        else:
+            os.environ["GARMIN_PASSWORD"] = password
+
+        async def go():
+            async with server_mod.lifespan(server_mod.mcp):
+                pass
+
+        try:
+            with _CapturedLogs() as logs:
+                asyncio.run(go())
+        finally:
+            if previous is None:
+                os.environ.pop("GARMIN_PASSWORD", None)
+            else:
+                os.environ["GARMIN_PASSWORD"] = previous
+        return logs.with_message("startup")[0].fields["garmin_password"]
+
+    try:
+        assert field_with("hunter2") == "set"
+        assert field_with(None) == "unset"
+        # A secret mapped but empty is the same hazard as one never mapped:
+        # garminconnect's guard tests truthiness, not presence.
+        assert field_with("") == "unset"
+    finally:
+        server_mod.GarminClient = original  # type: ignore[assignment]
+
+
 def test_our_own_log_message_names_survive_the_redactor():
     """A log message name must not be long enough to look like a credential.
 

@@ -45,7 +45,7 @@ Prerequisites: [gcloud](https://cloud.google.com/sdk/docs/install) and
    ```bash
    ./scripts/setup-cloudrun.sh
    ```
-   It prompts for `GARMIN_EMAIL` and `GARMIN_TOKENS_JSON`. The OAuth variables
+   It prompts for `GARMIN_EMAIL`, `GARMIN_PASSWORD` and `GARMIN_TOKENS_JSON`. The OAuth variables
    in the table below — `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
    `GITHUB_ALLOWED_USERS`, `PUBLIC_BASE_URL`, `READYZ_TOKEN` — aren't managed
    by this script yet, so set them by hand before deploying, with
@@ -97,6 +97,13 @@ Prerequisites: [gcloud](https://cloud.google.com/sdk/docs/install) and
    Reports `never` until the first tool call, then `authenticated`. A `503` with
    `"garmin": "error"` means the tokens are bad — re-run `garmlink-auth` and
    update the `GARMIN_TOKENS_JSON` secret.
+
+   With `GARMIN_PASSWORD` set you should not reach that state: garminconnect
+   discards a blob the API has begun rejecting and logs in with credentials
+   instead, then the new blob is persisted to Firestore. Without it that branch
+   re-raises and every tool call fails with `Failed to retrieve social profile`
+   until the seed is replaced by hand. Check the `startup` line for
+   `"garmin_password":"set"`.
 
    Garmin rotates the DI refresh token on every refresh, which invalidates the
    value that was presented. Those rotations are persisted to Firestore
@@ -226,7 +233,7 @@ never reach the plan document.
 |---|---|
 | `GARMIN_EMAIL` | Your Garmin Connect email |
 | `GARMIN_TOKENS_JSON` | Base64-encoded token file (from `garmlink-auth`). A **seed**, not the live credential: Garmin rotates the refresh token, and rotations are persisted to Firestore, which then takes precedence. Re-seed only to bootstrap a new deployment or recover a stored blob that has gone bad. |
-| `GARMIN_PASSWORD` | Optional. Only used to re-authenticate if the stored tokens expire. |
+| `GARMIN_PASSWORD` | **Recommended in production.** Never used while the token blob works — it is the recovery path. garminconnect discards a blob the API has begun rejecting and logs in with credentials instead, but only when a password is set; without one an expired blob fails every tool call until someone re-seeds `GARMIN_TOKENS_JSON` by hand. The library drops it from memory once a login succeeds. The `startup` line reports `"garmin_password":"set"` when it is wired up. |
 | `GITHUB_CLIENT_ID` | **Required** (unless `ALLOW_UNAUTHENTICATED=1`). Client ID of the GitHub OAuth App backing the claude.ai connector. |
 | `GITHUB_CLIENT_SECRET` | **Required.** That app's client secret. |
 | `GITHUB_ALLOWED_USERS` | **Required.** Comma-separated GitHub logins allowed to use the server — the only access control once OAuth is on, so it fails closed: a blank value or a list naming nobody (e.g. `,,`) both abort startup. |
